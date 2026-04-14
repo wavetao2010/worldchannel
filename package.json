@@ -1,0 +1,28 @@
+{
+  "name": "worldchannel",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Monorepo task runner and deployment scaffolding for WorldChannel.",
+  "scripts": {
+    "env:copy": "test -f .env || cp .env.example .env",
+    "infra:config": "docker compose -f deploy/docker-compose.yml --env-file .env config",
+    "infra:up": "npm run env:copy && docker compose -f deploy/docker-compose.yml --env-file .env up -d postgres redis minio minio-init",
+    "infra:down": "docker compose -f deploy/docker-compose.yml --env-file .env down",
+    "infra:logs": "docker compose -f deploy/docker-compose.yml --env-file .env logs -f postgres redis minio minio-init",
+    "infra:ps": "docker compose -f deploy/docker-compose.yml --env-file .env ps",
+    "infra:restart": "docker compose -f deploy/docker-compose.yml --env-file .env restart postgres redis minio",
+    "check:infra": "npm run env:copy && npm run infra:config",
+    "check:docs": "test -f docs/ARCHITECTURE.md && test -f docs/API.md && test -f docs/DEV_SETUP.md && test -f docs/SETUP.md && test -f docs/CONTRIB.md && test -f docs/RUNBOOK.md"
+  },
+  "x-scriptDescriptions": {
+    "env:copy": "Create a local .env from .env.example when one does not already exist.",
+    "infra:config": "Render the Docker Compose configuration to validate environment and service wiring.",
+    "infra:up": "Start the local PostgreSQL, Redis, MinIO, and MinIO bucket bootstrap services.",
+    "infra:down": "Stop and remove the local infrastructure containers.",
+    "infra:logs": "Tail logs for the local infrastructure services.",
+    "infra:ps": "Show current local infrastructure container status.",
+    "infra:restart": "Restart the core local infrastructure services.",
+    "check:infra": "Validate that the environment file exists and Docker Compose renders successfully.",
+    "check:docs": "Confirm the architecture, API, development setup, contributor, and runbook docs are present."
+  }
+}

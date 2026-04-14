@@ -1,0 +1,823 @@
+openapi: 3.1.0
+info:
+  title: WorldChannel IM HTTP API
+  version: v1
+  summary: Minimal shared contract for the Go IM server and Rust desktop client.
+servers:
+  - url: http://localhost:8080
+    description: Local development
+
+tags:
+  - name: auth
+  - name: users
+  - name: conversations
+  - name: contacts
+  - name: groups
+  - name: files
+  - name: notifications
+  - name: settings
+
+paths:
+  /v1/auth/register:
+    post:
+      tags: [auth]
+      operationId: register
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          description: Registration succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+
+  /v1/auth/login:
+    post:
+      tags: [auth]
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login succeeded.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthSession'
+
+  /v1/auth/refresh:
+    post:
+      tags: [auth]
+      operationId: refreshToken
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+      responses:
+        '200':
+          description: Access token rotated.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefreshTokenResponse'
+
+  /v1/auth/logout:
+    post:
+      tags: [auth]
+      operationId: logout
+      responses:
+        '204':
+          description: Session invalidated.
+
+  /v1/users/me:
+    get:
+      tags: [users]
+      operationId: getMyProfile
+      responses:
+        '200':
+          description: Current user profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+    patch:
+      tags: [users]
+      operationId: patchMyProfile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchMyProfileRequest'
+      responses:
+        '200':
+          description: Updated profile.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+
+  /v1/conversations:
+    get:
+      tags: [conversations]
+      operationId: listConversations
+      parameters:
+        - in: query
+          name: cursor
+          schema:
+            type: string
+          description: Opaque pagination cursor.
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Ordered by most recent activity descending.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListConversationsResponse'
+
+  /v1/conversations/direct:
+    post:
+      tags: [conversations]
+      operationId: createOrGetDirectConversation
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateDirectConversationRequest'
+      responses:
+        '200':
+          description: Existing direct conversation returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '201':
+          description: Direct conversation created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+
+  /v1/conversations/{conversation_id}/messages:
+    get:
+      tags: [conversations]
+      operationId: listMessages
+      parameters:
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            type: string
+        - in: query
+          name: before_seq
+          schema:
+            type: integer
+            format: int64
+          description: Return messages with seq < before_seq.
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Messages ordered newest-to-oldest in page.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListMessagesResponse'
+
+  /v1/conversations/{conversation_id}/messages/text:
+    post:
+      tags: [conversations]
+      operationId: sendTextMessage
+      parameters:
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SendTextMessageRequest'
+      responses:
+        '202':
+          description: Accepted for persistence and realtime fanout.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SendTextMessageResponse'
+
+  /v1/conversations/{conversation_id}/read:
+    post:
+      tags: [conversations]
+      operationId: markConversationRead
+      parameters:
+        - in: path
+          name: conversation_id
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MarkReadRequest'
+      responses:
+        '204':
+          description: Read cursor advanced.
+
+  /v1/contacts:
+    get:
+      tags: [contacts]
+      operationId: listContacts
+      responses:
+        '200':
+          description: Contact list scaffold.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListContactsResponse'
+
+  /v1/contact-requests:
+    get:
+      tags: [contacts]
+      operationId: listContactRequests
+      responses:
+        '200':
+          description: Pending inbound and outbound friend requests.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListContactRequestsResponse'
+    post:
+      tags: [contacts]
+      operationId: createContactRequest
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateContactRequest'
+      responses:
+        '201':
+          description: Contact request created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ContactRequest'
+
+  /v1/groups:
+    get:
+      tags: [groups]
+      operationId: listGroups
+      responses:
+        '200':
+          description: Group list scaffold.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListGroupsResponse'
+    post:
+      tags: [groups]
+      operationId: createGroup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateGroupRequest'
+      responses:
+        '201':
+          description: Group created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Group'
+
+  /v1/files/presign-upload:
+    post:
+      tags: [files]
+      operationId: presignUpload
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PresignUploadRequest'
+      responses:
+        '200':
+          description: Upload slot reserved.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PresignUploadResponse'
+
+  /v1/notifications:
+    get:
+      tags: [notifications]
+      operationId: listNotifications
+      responses:
+        '200':
+          description: Notification scaffold.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ListNotificationsResponse'
+
+  /v1/settings:
+    get:
+      tags: [settings]
+      operationId: getSettings
+      responses:
+        '200':
+          description: User settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSettings'
+    patch:
+      tags: [settings]
+      operationId: patchSettings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchUserSettingsRequest'
+      responses:
+        '200':
+          description: Updated settings.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserSettings'
+
+components:
+  schemas:
+    Id:
+      type: string
+      minLength: 1
+      examples: [usr_123]
+
+    Timestamp:
+      type: string
+      format: date-time
+      examples: ['2026-04-10T09:30:00Z']
+
+    ErrorResponse:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+        message:
+          type: string
+        request_id:
+          type: string
+
+    PageInfo:
+      type: object
+      properties:
+        next_cursor:
+          type: string
+          nullable: true
+        has_more:
+          type: boolean
+      required: [has_more]
+
+    AuthTokens:
+      type: object
+      required: [access_token, refresh_token, expires_in_seconds]
+      properties:
+        access_token:
+          type: string
+        refresh_token:
+          type: string
+        expires_in_seconds:
+          type: integer
+          minimum: 1
+
+    DeviceSession:
+      type: object
+      required: [device_id, device_name]
+      properties:
+        device_id:
+          type: string
+        device_name:
+          type: string
+        platform:
+          type: string
+          examples: [macos]
+
+    UserProfile:
+      type: object
+      required: [user_id, username, display_name]
+      properties:
+        user_id:
+          $ref: '#/components/schemas/Id'
+        username:
+          type: string
+        display_name:
+          type: string
+        avatar_url:
+          type: string
+          format: uri
+          nullable: true
+        bio:
+          type: string
+          nullable: true
+
+    AuthSession:
+      type: object
+      required: [user, tokens, device]
+      properties:
+        user:
+          $ref: '#/components/schemas/UserProfile'
+        tokens:
+          $ref: '#/components/schemas/AuthTokens'
+        device:
+          $ref: '#/components/schemas/DeviceSession'
+
+    RegisterRequest:
+      type: object
+      required: [username, password, display_name, device_name]
+      properties:
+        username:
+          type: string
+          minLength: 3
+          maxLength: 32
+        password:
+          type: string
+          minLength: 8
+          maxLength: 128
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        device_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+
+    LoginRequest:
+      type: object
+      required: [login, password, device_name]
+      properties:
+        login:
+          type: string
+          description: Username or email.
+        password:
+          type: string
+        device_name:
+          type: string
+
+    RefreshTokenRequest:
+      type: object
+      required: [refresh_token]
+      properties:
+        refresh_token:
+          type: string
+
+    RefreshTokenResponse:
+      type: object
+      required: [tokens]
+      properties:
+        tokens:
+          $ref: '#/components/schemas/AuthTokens'
+
+    PatchMyProfileRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        avatar_url:
+          type: string
+          format: uri
+        bio:
+          type: string
+          maxLength: 280
+
+    ConversationType:
+      type: string
+      enum: [direct, group]
+
+    MessageKind:
+      type: string
+      enum: [text, image, file]
+
+    ConversationPeer:
+      type: object
+      required: [user_id, display_name]
+      properties:
+        user_id:
+          $ref: '#/components/schemas/Id'
+        display_name:
+          type: string
+        avatar_url:
+          type: string
+          format: uri
+          nullable: true
+
+    Message:
+      type: object
+      required:
+        - message_id
+        - client_msg_id
+        - conversation_id
+        - sender_id
+        - kind
+        - seq
+        - sent_at
+        - delivery_status
+      properties:
+        message_id:
+          $ref: '#/components/schemas/Id'
+        client_msg_id:
+          type: string
+        conversation_id:
+          $ref: '#/components/schemas/Id'
+        sender_id:
+          $ref: '#/components/schemas/Id'
+        kind:
+          $ref: '#/components/schemas/MessageKind'
+        text:
+          type: string
+          nullable: true
+        seq:
+          type: integer
+          format: int64
+          minimum: 1
+        sent_at:
+          $ref: '#/components/schemas/Timestamp'
+        delivery_status:
+          type: string
+          enum: [accepted, persisted, delivered]
+
+    Conversation:
+      type: object
+      required: [conversation_id, type, title, unread_count]
+      properties:
+        conversation_id:
+          $ref: '#/components/schemas/Id'
+        type:
+          $ref: '#/components/schemas/ConversationType'
+        title:
+          type: string
+        peer:
+          $ref: '#/components/schemas/ConversationPeer'
+        last_message:
+          $ref: '#/components/schemas/Message'
+        unread_count:
+          type: integer
+          minimum: 0
+        read_seq:
+          type: integer
+          format: int64
+          minimum: 0
+
+    ListConversationsResponse:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Conversation'
+        page:
+          $ref: '#/components/schemas/PageInfo'
+
+    CreateDirectConversationRequest:
+      type: object
+      required: [peer_user_id]
+      properties:
+        peer_user_id:
+          $ref: '#/components/schemas/Id'
+
+    ListMessagesResponse:
+      type: object
+      required: [items, page]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Message'
+        page:
+          $ref: '#/components/schemas/PageInfo'
+
+    SendTextMessageRequest:
+      type: object
+      required: [client_msg_id, text]
+      properties:
+        client_msg_id:
+          type: string
+          description: Stable client-generated UUID/ULID used for retry dedupe.
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+
+    SendTextMessageResponse:
+      type: object
+      required: [message]
+      properties:
+        message:
+          $ref: '#/components/schemas/Message'
+
+    MarkReadRequest:
+      type: object
+      required: [read_seq]
+      properties:
+        read_seq:
+          type: integer
+          format: int64
+          minimum: 0
+
+    Contact:
+      type: object
+      required: [user_id, display_name]
+      properties:
+        user_id:
+          $ref: '#/components/schemas/Id'
+        display_name:
+          type: string
+        avatar_url:
+          type: string
+          format: uri
+          nullable: true
+        remark:
+          type: string
+          nullable: true
+
+    ListContactsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Contact'
+
+    ContactRequest:
+      type: object
+      required: [request_id, from_user_id, to_user_id, status, created_at]
+      properties:
+        request_id:
+          $ref: '#/components/schemas/Id'
+        from_user_id:
+          $ref: '#/components/schemas/Id'
+        to_user_id:
+          $ref: '#/components/schemas/Id'
+        message:
+          type: string
+          nullable: true
+        status:
+          type: string
+          enum: [pending, accepted, rejected]
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+
+    CreateContactRequest:
+      type: object
+      required: [to_user_id]
+      properties:
+        to_user_id:
+          $ref: '#/components/schemas/Id'
+        message:
+          type: string
+          maxLength: 200
+
+    ListContactRequestsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/ContactRequest'
+
+    Group:
+      type: object
+      required: [group_id, name]
+      properties:
+        group_id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        avatar_url:
+          type: string
+          format: uri
+          nullable: true
+        member_count:
+          type: integer
+          minimum: 1
+
+    CreateGroupRequest:
+      type: object
+      required: [name, member_user_ids]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        member_user_ids:
+          type: array
+          minItems: 1
+          items:
+            $ref: '#/components/schemas/Id'
+
+    ListGroupsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Group'
+
+    PresignUploadRequest:
+      type: object
+      required: [file_name, content_type, size_bytes]
+      properties:
+        file_name:
+          type: string
+        content_type:
+          type: string
+        size_bytes:
+          type: integer
+          minimum: 1
+
+    PresignUploadResponse:
+      type: object
+      required: [file_id, upload_url, method]
+      properties:
+        file_id:
+          $ref: '#/components/schemas/Id'
+        upload_url:
+          type: string
+          format: uri
+        method:
+          type: string
+          enum: [PUT, POST]
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+
+    Notification:
+      type: object
+      required: [notification_id, type, created_at]
+      properties:
+        notification_id:
+          $ref: '#/components/schemas/Id'
+        type:
+          type: string
+          enum: [message, contact_request, system]
+        title:
+          type: string
+        body:
+          type: string
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        read:
+          type: boolean
+
+    ListNotificationsResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+
+    UserSettings:
+      type: object
+      required: [message_notifications_enabled]
+      properties:
+        message_notifications_enabled:
+          type: boolean
+        desktop_notifications_enabled:
+          type: boolean
+        download_directory:
+          type: string
+          nullable: true
+
+    PatchUserSettingsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        message_notifications_enabled:
+          type: boolean
+        desktop_notifications_enabled:
+          type: boolean
+        download_directory:
+          type: string

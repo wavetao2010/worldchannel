@@ -1,0 +1,494 @@
+export struct NavItem {
+    key: string,
+    title: string,
+    subtitle: string,
+    selected: bool,
+}
+
+export struct ConversationItem {
+    id: string,
+    title: string,
+    preview: string,
+    meta: string,
+    unread: string,
+    selected: bool,
+}
+
+export struct MessageItem {
+    author: string,
+    body: string,
+    meta: string,
+    outgoing: bool,
+}
+
+export struct SimpleRow {
+    title: string,
+    subtitle: string,
+}
+
+export struct GroupItem {
+    title: string,
+    subtitle: string,
+}
+
+export struct SettingItem {
+    title: string,
+    value: string,
+}
+
+component SectionTitle inherits Text {
+    color: #f5f7fb;
+    font-size: 20px;
+    font-weight: 700;
+}
+
+component MutedText inherits Text {
+    color: #8f98b3;
+    font-size: 13px;
+}
+
+component Surface inherits Rectangle {
+    background: #151a2d;
+    border-radius: 14px;
+    border-width: 1px;
+    border-color: #242b42;
+}
+
+export component AppWindow inherits Window {
+    width: 1400px;
+    height: 920px;
+    title: "WorldChannel Desktop";
+    background: #0b1020;
+
+    in-out property <bool> logged-in: false;
+    in-out property <string> status-text;
+    in-out property <string> session-label;
+    in-out property <string> active-screen: "conversations";
+    in-out property <string> active-conversation-id;
+    in-out property <string> active-conversation-title;
+    in-out property <string> active-conversation-subtitle;
+    in-out property <string> composer-text;
+    in-out property <string> login-email;
+    in-out property <string> login-password;
+    in-out property <[NavItem]> nav-items;
+    in-out property <[ConversationItem]> conversations;
+    in-out property <[MessageItem]> messages;
+    in-out property <[SimpleRow]> contacts;
+    in-out property <[GroupItem]> groups;
+    in-out property <[SettingItem]> settings;
+
+    callback request-login(string, string);
+    callback request-logout();
+    callback select-screen(string);
+    callback select-conversation(string);
+    callback send-message(string);
+    callback composer-edited(string);
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 16px;
+
+        Surface {
+            height: 68px;
+            HorizontalLayout {
+                padding: 20px;
+                alignment: center;
+                spacing: 12px;
+
+                VerticalLayout {
+                    spacing: 2px;
+                    SectionTitle {
+                        text: "WorldChannel";
+                        font-size: 22px;
+                    }
+                    MutedText { text: root.status-text; }
+                }
+
+                Rectangle { horizontal-stretch: 1; }
+
+                Surface {
+                    width: 320px;
+                    background: #101626;
+                    border-color: #1b2339;
+                    HorizontalLayout {
+                        padding: 14px;
+                        alignment: center;
+                        Text {
+                            text: root.session-label;
+                            color: #d7def3;
+                            font-size: 14px;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (!root.logged-in) : HorizontalLayout {
+            HorizontalLayout {
+                spacing: 16px;
+
+                Surface {
+                    horizontal-stretch: 1;
+                    VerticalLayout {
+                        padding: 28px;
+                        spacing: 18px;
+
+                        SectionTitle { text: "Rust + Slint desktop client"; }
+                        Text {
+                            text: "Sign in against the Go server, load conversations, and send chat messages over the shared HTTP contract. Contacts, groups, and settings load from the same backend.";
+                            wrap: word-wrap;
+                            color: #c9d0e6;
+                            font-size: 15px;
+                        }
+
+                        Surface {
+                            background: #101626;
+                            border-color: #1b2339;
+                            VerticalLayout {
+                                padding: 18px;
+                                spacing: 12px;
+                                Text { text: "Planned bootstrap calls"; color: #f5f7fb; font-size: 15px; font-weight: 600; }
+                                for row[index] in [
+                                    "POST /v1/auth/login",
+                                    "GET /v1/users/me",
+                                    "GET /v1/conversations",
+                                    "GET /v1/contacts",
+                                    "GET /v1/groups",
+                                    "GET /v1/settings",
+                                    "WS /v1/ws hello + resume"
+                                ] : Text {
+                                    text: row;
+                                    color: #9aa5c2;
+                                    font-size: 13px;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Surface {
+                    width: 420px;
+                    VerticalLayout {
+                        padding: 28px;
+                        spacing: 16px;
+
+                        SectionTitle { text: "Sign in"; }
+                        MutedText { text: "Server-backed login using /v1/auth/login."; }
+
+                        Text { text: "Login"; color: #f5f7fb; font-size: 14px; }
+                        email-shell := Rectangle {
+                            height: 44px;
+                            border-radius: 12px;
+                            background: #0f1424;
+                            border-width: 1px;
+                            border-color: #1b2339;
+                            email-input := TextInput {
+                                text: root.login-email;
+                                color: #eef2ff;
+                                selection-background-color: #4760ff;
+                                vertical-alignment: center;
+                                accepted => { root.request-login(self.text, password-input.text); }
+                            }
+                        }
+
+                        Text { text: "Password"; color: #f5f7fb; font-size: 14px; }
+                        password-shell := Rectangle {
+                            height: 44px;
+                            border-radius: 12px;
+                            background: #0f1424;
+                            border-width: 1px;
+                            border-color: #1b2339;
+                            password-input := TextInput {
+                                text: root.login-password;
+                                color: #eef2ff;
+                                selection-background-color: #4760ff;
+                                input-type: password;
+                                vertical-alignment: center;
+                                accepted => { root.request-login(email-input.text, self.text); }
+                            }
+                        }
+
+                        Rectangle { height: 8px; }
+
+                        login-button := TouchArea {
+                            clicked => { root.request-login(email-input.text, password-input.text); }
+                            Rectangle {
+                                height: 48px;
+                                border-radius: 12px;
+                                background: #4f6bff;
+                                Text {
+                                    text: "Sign in";
+                                    color: white;
+                                    font-size: 15px;
+                                    font-weight: 700;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        if (root.logged-in) : HorizontalLayout {
+            HorizontalLayout {
+                spacing: 16px;
+
+                Surface {
+                    width: 260px;
+                    VerticalLayout {
+                        padding: 20px;
+                        spacing: 12px;
+
+                        SectionTitle { text: "Workspace"; font-size: 18px; }
+                        for item[index] in root.nav-items : nav-card := TouchArea {
+                            clicked => { root.select-screen(item.key); }
+                            Rectangle {
+                                height: 68px;
+                                border-radius: 12px;
+                                background: item.selected ? #26315a : #101626;
+                                border-width: 1px;
+                                border-color: item.selected ? #4760ff : #1b2339;
+                                VerticalLayout {
+                                    padding: 12px;
+                                    spacing: 3px;
+                                    Text { text: item.title; color: #f5f7fb; font-size: 14px; font-weight: 600; }
+                                    MutedText { text: item.subtitle; }
+                                }
+                            }
+                        }
+
+                        Rectangle { vertical-stretch: 1; }
+
+                        logout-area := TouchArea {
+                            clicked => { root.request-logout(); }
+                            Rectangle {
+                                height: 46px;
+                                border-radius: 12px;
+                                background: #1c2338;
+                                Text {
+                                    text: "Sign out";
+                                    color: #ffcfcc;
+                                    font-size: 14px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (root.active-screen == "conversations") : HorizontalLayout {
+                    HorizontalLayout {
+                        spacing: 16px;
+
+                        Surface {
+                            width: 360px;
+                            VerticalLayout {
+                                padding: 20px;
+                                spacing: 12px;
+
+                                SectionTitle { text: "Conversations"; font-size: 18px; }
+                                MutedText { text: "Loaded from the server."; }
+
+                                for item[index] in root.conversations : conversation-card := TouchArea {
+                                    clicked => { root.select-conversation(item.id); }
+                                    Rectangle {
+                                        height: 84px;
+                                        border-radius: 14px;
+                                        background: item.selected ? #26315a : #101626;
+                                        border-width: 1px;
+                                        border-color: item.selected ? #4760ff : #1b2339;
+                                        HorizontalLayout {
+                                            padding: 14px;
+                                            spacing: 12px;
+                                            VerticalLayout {
+                                                spacing: 4px;
+                                                Text { text: item.title; color: #f5f7fb; font-size: 14px; font-weight: 600; }
+                                                Text { text: item.preview; color: #aab3cc; font-size: 13px; wrap: word-wrap; }
+                                            }
+                                            Rectangle { horizontal-stretch: 1; }
+                                            VerticalLayout {
+                                                spacing: 8px;
+                                                Text { text: item.meta; color: #7d88a7; font-size: 12px; horizontal-alignment: right; }
+                                                if (item.unread != "") : Rectangle {
+                                                    Rectangle {
+                                                        width: 28px;
+                                                        height: 24px;
+                                                        border-radius: 12px;
+                                                        background: #4f6bff;
+                                                        Text {
+                                                            text: item.unread;
+                                                            color: white;
+                                                            font-size: 12px;
+                                                            horizontal-alignment: center;
+                                                            vertical-alignment: center;
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        Surface {
+                            horizontal-stretch: 1;
+                            VerticalLayout {
+                                padding: 20px;
+                                spacing: 14px;
+
+                                SectionTitle { text: root.active-conversation-title; }
+                                MutedText { text: root.active-conversation-subtitle; }
+
+                                Surface {
+                                    vertical-stretch: 1;
+                                    background: #101626;
+                                    border-color: #1b2339;
+                                    VerticalLayout {
+                                        padding: 16px;
+                                        spacing: 10px;
+                                        for item[index] in root.messages : message-card := Rectangle {
+                                            border-radius: 14px;
+                                            background: item.outgoing ? #24335f : #141b30;
+                                            border-width: 1px;
+                                            border-color: item.outgoing ? #4f6bff : #24304c;
+                                            VerticalLayout {
+                                                padding: 14px;
+                                                spacing: 6px;
+                                                Text { text: item.author; color: #f5f7fb; font-size: 13px; font-weight: 600; }
+                                                Text { text: item.body; color: #dbe3f7; font-size: 14px; wrap: word-wrap; }
+                                                Text { text: item.meta; color: #8f98b3; font-size: 12px; }
+                                            }
+                                        }
+                                    }
+                                }
+
+                                Surface {
+                                    height: 112px;
+                                    background: #101626;
+                                    border-color: #1b2339;
+                                    VerticalLayout {
+                                        padding: 14px;
+                                        spacing: 10px;
+                                        composer-shell := Rectangle {
+                                            height: 44px;
+                                            border-radius: 10px;
+                                            background: #0f1424;
+                                            border-width: 1px;
+                                            border-color: #1b2339;
+                                            composer-input := TextInput {
+                                                text: root.composer-text;
+                                                color: #eef2ff;
+                                                selection-background-color: #4760ff;
+                                                vertical-alignment: center;
+                                                edited => { root.composer-edited(self.text); }
+                                                accepted => { root.send-message(self.text); }
+                                            }
+                                        }
+                                        send-area := TouchArea {
+                                            clicked => { root.send-message(composer-input.text); }
+                                            Rectangle {
+                                                height: 40px;
+                                                border-radius: 10px;
+                                                background: #4f6bff;
+                                                Text {
+                                                    text: "Send to server";
+                                                    color: white;
+                                                    font-size: 14px;
+                                                    font-weight: 700;
+                                                    horizontal-alignment: center;
+                                                    vertical-alignment: center;
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (root.active-screen == "contacts") : Surface {
+                    Surface {
+                        horizontal-stretch: 1;
+                        VerticalLayout {
+                            padding: 24px;
+                            spacing: 14px;
+                            SectionTitle { text: "Contacts"; }
+                            MutedText { text: "Loaded from /v1/contacts."; }
+                            for item[index] in root.contacts : Rectangle {
+                                height: 74px;
+                                border-radius: 12px;
+                                background: #101626;
+                                border-width: 1px;
+                                border-color: #1b2339;
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 4px;
+                                    Text { text: item.title; color: #f5f7fb; font-size: 14px; font-weight: 600; }
+                                    MutedText { text: item.subtitle; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (root.active-screen == "groups") : Surface {
+                    Surface {
+                        horizontal-stretch: 1;
+                        VerticalLayout {
+                            padding: 24px;
+                            spacing: 14px;
+                            SectionTitle { text: "Groups"; }
+                            MutedText { text: "Loaded from /v1/groups."; }
+                            for item[index] in root.groups : Rectangle {
+                                height: 74px;
+                                border-radius: 12px;
+                                background: #101626;
+                                border-width: 1px;
+                                border-color: #1b2339;
+                                VerticalLayout {
+                                    padding: 14px;
+                                    spacing: 4px;
+                                    Text { text: item.title; color: #f5f7fb; font-size: 14px; font-weight: 600; }
+                                    MutedText { text: item.subtitle; }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (root.active-screen == "settings") : Surface {
+                    Surface {
+                        horizontal-stretch: 1;
+                        VerticalLayout {
+                            padding: 24px;
+                            spacing: 14px;
+                            SectionTitle { text: "Settings"; }
+                            MutedText { text: "Server settings plus local runtime pointers."; }
+                            for item[index] in root.settings : Rectangle {
+                                height: 74px;
+                                border-radius: 12px;
+                                background: #101626;
+                                border-width: 1px;
+                                border-color: #1b2339;
+                                HorizontalLayout {
+                                    padding: 14px;
+                                    spacing: 12px;
+                                    VerticalLayout {
+                                        spacing: 4px;
+                                        Text { text: item.title; color: #f5f7fb; font-size: 14px; font-weight: 600; }
+                                        Text { text: item.value; color: #aab3cc; font-size: 13px; wrap: word-wrap; }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

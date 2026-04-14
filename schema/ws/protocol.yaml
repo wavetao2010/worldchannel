@@ -1,0 +1,207 @@
+version: v1
+summary: Minimal WebSocket protocol for realtime IM delivery.
+transport:
+  url: ws://localhost:8080/v1/ws
+  auth:
+    type: bearer
+    note: Reuse the HTTP access token in the WebSocket upgrade request.
+  delivery_semantics:
+    mode: at-least-once
+    client_dedup_keys:
+      - message_id
+      - client_msg_id
+    server_resume_key: event_id
+
+frame_envelope:
+  type: object
+  required: [op]
+  fields:
+    op:
+      type: string
+      description: Operation discriminator.
+    req_id:
+      type: string
+      description: Present on client-initiated request/response pairs.
+    event_id:
+      type: string
+      description: Present on server push events; monotonically increasing opaque token.
+    ts:
+      type: string
+      format: date-time
+      description: Optional server timestamp.
+    data:
+      type: object
+      description: Operation-specific payload.
+
+client_ops:
+  - op: hello
+    purpose: Start or resume a session after upgrade.
+    data_schema:
+      required: [device_id]
+      fields:
+        device_id:
+          type: string
+        resume_from_event_id:
+          type: string
+          nullable: true
+        active_conversation_id:
+          type: string
+          nullable: true
+    example:
+      op: hello
+      req_id: req_001
+      data:
+        device_id: dev_macbook_01
+        resume_from_event_id: evt_9001
+        active_conversation_id: conv_42
+
+  - op: ping
+    purpose: Keepalive.
+    example:
+      op: ping
+      req_id: req_heartbeat_1
+
+  - op: send_message
+    purpose: Send a direct or group message.
+    data_schema:
+      required: [conversation_id, client_msg_id, kind, content]
+      fields:
+        conversation_id:
+          type: string
+        client_msg_id:
+          type: string
+          note: Client-stable UUID/ULID for retry dedupe.
+        kind:
+          type: string
+          enum: [text, image, file]
+        content:
+          type: object
+          fields:
+            text:
+              type: string
+    example:
+      op: send_message
+      req_id: req_send_001
+      data:
+        conversation_id: conv_42
+        client_msg_id: cli_01J1ZJ7Y5G3R5Q
+        kind: text
+        content:
+          text: hello
+
+  - op: ack_event
+    purpose: Confirm the client has processed a pushed event.
+    data_schema:
+      required: [event_id]
+      fields:
+        event_id:
+          type: string
+    example:
+      op: ack_event
+      data:
+        event_id: evt_9002
+
+  - op: mark_read
+    purpose: Advance the read cursor without an extra HTTP round trip.
+    data_schema:
+      required: [conversation_id, read_seq]
+      fields:
+        conversation_id:
+          type: string
+        read_seq:
+          type: integer
+          format: int64
+    example:
+      op: mark_read
+      req_id: req_read_001
+      data:
+        conversation_id: conv_42
+        read_seq: 128
+
+server_ops:
+  - op: hello_ok
+    purpose: WebSocket session accepted.
+    example:
+      op: hello_ok
+      req_id: req_001
+      data:
+        session_id: ws_sess_001
+        user_id: usr_123
+        heartbeat_interval_ms: 25000
+        latest_event_id: evt_9002
+
+  - op: pong
+    purpose: Ping response.
+    example:
+      op: pong
+      req_id: req_heartbeat_1
+
+  - op: ack
+    purpose: Synchronous acknowledgement for client requests.
+    example:
+      op: ack
+      req_id: req_send_001
+      data:
+        accepted: true
+        message_id: msg_777
+        conversation_id: conv_42
+        seq: 128
+
+  - op: event
+    purpose: Durable server push event.
+    event_types:
+      - message.created
+      - message.read
+      - conversation.updated
+      - contact.request.created
+      - group.updated
+      - notification.created
+    example:
+      op: event
+      event_id: evt_9002
+      ts: 2026-04-10T09:31:00Z
+      data:
+        type: message.created
+        conversation_id: conv_42
+        message:
+          message_id: msg_777
+          client_msg_id: cli_01J1ZJ7Y5G3R5Q
+          conversation_id: conv_42
+          sender_id: usr_123
+          kind: text
+          text: hello
+          seq: 128
+          sent_at: 2026-04-10T09:31:00Z
+
+  - op: nack
+    purpose: Request rejected.
+    example:
+      op: nack
+      req_id: req_send_001
+      data:
+        code: conversation_not_found
+        message: conversation does not exist
+
+message_model:
+  message_fields:
+    message_id: string
+    client_msg_id: string
+    conversation_id: string
+    sender_id: string
+    kind: text | image | file
+    seq: int64
+    sent_at: date-time
+  ordering_rule: seq is conversation-scoped and strictly increasing.
+  retry_rule: resending the same client_msg_id must return the original accepted message.
+
+resync_rules:
+  disconnect_recovery:
+    - Reconnect with a fresh bearer token if needed.
+    - Send hello with resume_from_event_id.
+    - If the server cannot resume cleanly, it returns nack with code resume_required.
+    - The client then reloads HTTP state from /v1/conversations and /v1/conversations/{conversation_id}/messages.
+
+notes:
+  - HTTP remains the source of truth for history pagination and profile/settings fetches.
+  - WebSocket is the source of truth for live delivery, lightweight read sync, and send acknowledgement.
+  - v1 keeps the envelope small so both Go and Rust can map it to enums/structs without codegen friction.
